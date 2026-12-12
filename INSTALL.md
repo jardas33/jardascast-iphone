@@ -6,7 +6,7 @@ This uses **SideStore** and a free Apple ID. You need a computer only once (abou
 
 - The iPhone, its USB cable, and Wi-Fi.
 - A Windows PC or a Mac (only for the first setup).
-- A free Apple ID (the one already on the iPhone is fine).
+- A free Apple ID. Safest: make a new one just for this at account.apple.com instead of her main one, so her iCloud, photos and payments are never involved.
 - The file `Jardascast.ipa`.
 
 ## One-time setup
