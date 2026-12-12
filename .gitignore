@@ -1,0 +1,9 @@
+.build/
+build/
+*.xcodeproj
+DerivedData/
+*.ipa
+.DS_Store
+Core/.build/
+Private/
+App/Resources/love/

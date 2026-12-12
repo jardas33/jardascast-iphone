@@ -1,0 +1,65 @@
+name: Build iPhone app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test-core:
+    runs-on: ubuntu-latest
+    container: swift:6.0-noble
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test shared logic
+        working-directory: Core
+        run: swift test
+
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)" && xcodebuild -version
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Unpack private love content (only with the LOVE_KEY secret)
+        env:
+          LOVE_KEY: ${{ secrets.LOVE_KEY }}
+        run: |
+          if [ -n "$LOVE_KEY" ] && [ -f App/Encrypted/love.tar.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:LOVE_KEY -in App/Encrypted/love.tar.enc | tar -C App/Resources -xf -
+            echo "love content unpacked"
+          else
+            echo "no key: love mode stays hidden"
+          fi
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build (unsigned; SideStore signs it on the iPhone)
+        run: |
+          set -o pipefail
+          xcodebuild -project Jardascast.xcodeproj -scheme Jardascast -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} build | tee xcodebuild.log | grep -E "error:|warning: unre|BUILD" || true
+          test -d build/Build/Products/Release-iphoneos/Jardascast.app
+      - name: Show errors
+        if: failure()
+        run: grep -E "error:" -A3 xcodebuild.log | head -200
+      - name: Package IPA (encrypted, because this repo is public)
+        env:
+          LOVE_KEY: ${{ secrets.LOVE_KEY }}
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Jardascast.app Payload/
+          zip -qry Jardascast.ipa Payload
+          ls -la Jardascast.ipa
+          if [ -n "$LOVE_KEY" ]; then
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:LOVE_KEY -in Jardascast.ipa -out Jardascast.ipa.enc
+            rm Jardascast.ipa
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jardascast-ipa
+          path: Jardascast.ipa*
+          retention-days: 14
