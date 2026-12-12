@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   test-core:
     runs-on: ubuntu-latest
@@ -63,3 +66,11 @@ jobs:
           name: Jardascast-ipa
           path: Jardascast.ipa*
           retention-days: 14
+      - name: Publish as the "latest" release (only builds without private content)
+        if: github.ref == 'refs/heads/main' && hashFiles('Jardascast.ipa') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Jardascast for iPhone (latest build)" --notes "Built automatically from main." --latest
+          gh release upload latest Jardascast.ipa --clobber
+          gh release edit latest --notes "Build ${{ github.run_number }} from ${GITHUB_SHA::7}."
