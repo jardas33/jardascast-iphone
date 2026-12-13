@@ -80,13 +80,19 @@ The full steps are in `INSTALL.md`. In short:
 It's hidden and off by default. Five quick taps on the home logo unlock it (each tap at most 1.2 s after the last).
 - **The code is generic.** It reads `love/love.json` and its pictures from the app bundle. If they're missing, the feature stays completely hidden.
 - **The content is never on GitHub.** It's added to the downloaded IPA with `tools/add-love.sh` (unzip, copy `love/` into `Payload/*.app/`, re-zip). SideStore signs whatever is inside.
+- Android builds from 0.16 on contain the private pictures, so the repo keeps the 0.15 APK. `add-love.sh` swaps in `Private/jardascast-tv.apk` (the current Android APK) when that file exists.
 - **Encrypted copy.** `App/Encrypted/love.tar.enc` (AES-256-CBC, pbkdf2) is made with `tools/encrypt-love.sh`. The key is kept outside the repo.
 
 ## Status (2026-12-13)
-- The first build is green and tests pass.
-- The IPA has been delivered.
-- **Not yet tested on a real iPhone.** Every UI flow, casting to real TVs, the content blockers on device, and the renew reminder are unverified.
+- Up to date with Android 0.19. Since 0.15 the port added:
+  - in-page episode lists (`current.js`, `epclick.js`, `#lumaclick=N` in `EpisodeFinder`);
+  - "Ep N · Show" titles (`Episodes.niceTitle`);
+  - dropping stale videos when a site switches episodes in place;
+  - skip intro (phone button, OK twice on the TV remote, site intro times from `onIntro`/`onOutro`, auto skip, `jc:intro` for the TV app);
+  - skip end credits;
+  - a TV going idle in the last 10 s counts as finished.
+- CI is green and 18 Core tests pass.
+- **Not yet tested on a real iPhone.** Every UI flow, casting to real TVs, the content blockers on device, double-OK timing and the renew reminder are unverified.
 - Next:
-  1. Get on-device feedback and fix what it shows.
-  2. Keep features in step with the Android app.
-  3. Optionally switch CI to sign with a paid account if the owner ever gets one.
+  1. Get on-device feedback.
+  2. Keep in step with Android. To port its page scripts, regenerate `App/Resources/js` from the Kotlin sources, keep the iOS PerformanceObserver block in `detect.js`, and add any new `LumaBridge` methods to `bridge.js`.
