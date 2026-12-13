@@ -149,4 +149,23 @@ final class LogicTests: XCTestCase {
         XCTAssertFalse(Sock.isLocalAddress("8.8.8.8"))
         XCTAssertEqual(Udp.subnetHosts(of: "192.168.1.4").count, 253)
     }
+
+    func testNiceTitleAndClick() {
+        XCTAssertEqual(Episodes.niceTitle("Watch Black Clover Season 2 Episode 5 English Subbed on Anichi"), "Ep 5 · Black Clover Season 2")
+        XCTAssertEqual(Episodes.niceTitle("One Piece Episode 3 - Anichi", current: 7), "Ep 7 · One Piece")
+        XCTAssertEqual(Episodes.niceTitle("Some Movie"), "Some Movie")
+        XCTAssertEqual(Episodes.niceTitle("", current: 4), "Episode 4")
+        let c = Episodes.clickTarget("https://anichi.cz/watch/abc#lumaclick=6")
+        XCTAssertEqual(c?.page, "https://anichi.cz/watch/abc"); XCTAssertEqual(c?.n, 6)
+        XCTAssertNil(Episodes.clickTarget("https://x.com/a#b"))
+    }
+
+    func testIntroInDidl() {
+        let jc = DlnaRenderer(location: "http://tv:49494/desc.xml", friendlyName: "Fire TV", manufacturer: "Jardascast", avTransportUrl: "x", renderingControlUrl: nil, modelNumber: "19")
+        var it = MediaItem(url: "http://a/v.mp4", title: "T")
+        it.introStartMs = 31000; it.introEndMs = 121000
+        let d = Dlna.didl(it, url: it.url, renderer: jc, introSeconds: 85)
+        XCTAssertTrue(d.contains("<jc:intro xmlns:jc=\"urn:jardascast\" sec=\"85\" start=\"31000\" end=\"121000\"/>"))
+        XCTAssertFalse(Dlna.didl(it, url: it.url, renderer: jc).contains("jc:intro"))
+    }
 }

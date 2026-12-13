@@ -13,7 +13,9 @@ final class EpisodeFinder {
 
     func resolve(_ pageUrl: String, _ cb: @escaping (MediaItem?, String?, String?) -> Void) {
         cancel()
-        let t = BrowserTab(url: pageUrl, isPrivate: true, background: true)
+        // Sites whose episode list works by clicking: open the page, then click that episode.
+        let click = Episodes.clickTarget(pageUrl)
+        let t = BrowserTab(url: click?.page ?? pageUrl, isPrivate: true, background: true)
         tab = t
         guard let wv = t.webView else { cb(nil, nil, nil); return }
         // Attached to the window (so the page runs normally) but invisible.
@@ -21,19 +23,38 @@ final class EpisodeFinder {
         wv.alpha = 0.01
         wv.isUserInteractionEnabled = false
         keyWindow()?.addSubview(wv)
-        let started = Date()
+        var started = Date()
         var firstSeen: Date?
+        var clicked = click == nil, clicking = false, clickTries = 0
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] tm in
             guard let self = self, self.tab === t else { tm.invalidate(); return }
+            if !clicked {
+                // Wait for the episode list, click the episode, then forget what the old one loaded.
+                guard !clicking, t.progress >= 1 || Date().timeIntervalSince(started) > 8, let c = click else { return }
+                clicking = true
+                t.webView?.evaluateJavaScript(JS.click(c.n)) { ok, _ in
+                    clicking = false
+                    guard self.tab === t, !clicked else { return }
+                    if (ok as? String) == "ok" {
+                        clicked = true; started = Date(); firstSeen = nil
+                        t.videos = []
+                    } else {
+                        clickTries += 1
+                        if clickTries > 25 { tm.invalidate(); self.finish(t); cb(nil, nil, nil) }
+                    }
+                }
+                return
+            }
             if !t.videos.isEmpty && firstSeen == nil { firstSeen = Date() }
             // A few seconds after the first hit, the player has asked for its main playlist.
             let ready = firstSeen.map { Date().timeIntervalSince($0) > 4 } ?? false
             guard ready || Date().timeIntervalSince(started) > 45 else { return }
             tm.invalidate()
             guard var pick = VideoDetector.pickMain(t.videos) else { self.finish(t); cb(nil, nil, nil); return }
-            pick.title = t.title.isEmpty ? (hostOf(t.url) ?? t.url) : t.title
             pick.pageUrl = t.url
-            t.findEpisodes { next, prev in
+            t.findEpisodeInfo { next, prev, cur in
+                pick.title = Episodes.niceTitle(t.title.isEmpty ? (hostOf(t.url) ?? t.url) : t.title, current: cur > 0 ? cur : (click?.n ?? 0))
+                pick = t.withTimes(pick)
                 self.finish(t)
                 cb(pick, next == pageUrl ? nil : next, prev == pageUrl ? nil : prev)
             }

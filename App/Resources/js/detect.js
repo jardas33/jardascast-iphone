@@ -24,6 +24,16 @@
       else setTimeout(function(){ if (!window.__lumaMaster) report(url, '', 'hls'); }, 1500);
     } else if (/^<\?xml[^>]*>\s*<MPD|^<MPD/i.test(head)) report(url, '', 'dash');
     else if (head.charAt(0) === '{' || head.charAt(0) === '[') {
+      // Many anime players get the intro's exact time with the video: {"intro":{"start":31,"end":121}}
+      try {
+        var body = txt.slice(0, 300000);
+        var im = /"(?:intro|opening|op)"\s*:\s*\{[^{}]*?"start"\s*:\s*"?(\d+(?:\.\d+)?)"?[^{}]*?"end"\s*:\s*"?(\d+(?:\.\d+)?)"?/i.exec(body)
+              || /"startTime"\s*:\s*(\d+(?:\.\d+)?)\s*,\s*"endTime"\s*:\s*(\d+(?:\.\d+)?)[^{}]*\}\s*,\s*"skipType"\s*:\s*"op"/i.exec(body);
+        if (im && +im[2] > +im[1] && +im[2] - +im[1] >= 10 && +im[2] < 900) LumaBridge.onIntro(+im[1], +im[2]);
+        var om = /"(?:outro|ending|ed)"\s*:\s*\{[^{}]*?"start"\s*:\s*"?(\d+(?:\.\d+)?)"?/i.exec(body)
+              || /"startTime"\s*:\s*(\d+(?:\.\d+)?)\s*,\s*"endTime"\s*:\s*(?:\d+(?:\.\d+)?)[^{}]*\}\s*,\s*"skipType"\s*:\s*"ed"/i.exec(body);
+        if (om && +om[1] > 300) LumaBridge.onOutro(+om[1]);
+      } catch(e) {}
       // JSON APIs that hand the player its sources: {"file":"…m3u8"} / {"sources":[{"src":…}]}
       var re = /"(?:file|src|url|source|hls|dash|playlist|stream|video_url|videoUrl|mp4|m3u8)"\s*:\s*"((?:https?:)?(?:\\?\/){2}[^"]+?)"/g, m, n = 0;
       while ((m = re.exec(txt.slice(0, 200000))) && n++ < 20) {

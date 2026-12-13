@@ -55,6 +55,8 @@ public final class DlnaPlayer: RemotePlayer {
     public var supportsSeek: Bool { true }
     public var subtitleStyle = 0
     public var subtitleScale: Float = 1
+    /// Skip intro on our own TV app: OK twice in the first minutes jumps this far (0 = off).
+    public var introSeconds = 0
     public var background: Bool { get { poller.slow } set { poller.slow = newValue } }
 
     /// Set when the phone sends an HLS stream as one continuous video: the TV only knows the time
@@ -92,7 +94,7 @@ public final class DlnaPlayer: RemotePlayer {
             state = PlaybackState(status: .loading, item: item, volume: state.volume)
             do {
                 _ = try? avt("Stop")
-                let meta = Dlna.didl(item, url: url, renderer: renderer, subtitleStyle: subtitleStyle, subtitleScale: subtitleScale)
+                let meta = Dlna.didl(item, url: url, renderer: renderer, subtitleStyle: subtitleStyle, subtitleScale: subtitleScale, introSeconds: introSeconds)
                 _ = try avt("SetAVTransportURI", "<CurrentURI>\(Dlna.esc(url))</CurrentURI><CurrentURIMetaData>\(Dlna.esc(meta))</CurrentURIMetaData>")
                 // Some TVs refuse Play while still opening the video: try again shortly.
                 do { _ = try avt("Play", "<Speed>1</Speed>") } catch { Thread.sleep(forTimeInterval: 1.5); _ = try avt("Play", "<Speed>1</Speed>") }

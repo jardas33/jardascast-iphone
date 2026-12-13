@@ -8,7 +8,9 @@
     onPlay: function(){ post({t:'play'}); },
     onDuration: function(src, d){ post({t:'dur', src:String(src), d:Number(d)}); },
     onPopup: function(u, trusted){ post({t:'popup', url:String(u||''), trusted:!!trusted}); },
-    onZap: function(s){ post({t:'zap', sel:String(s||'')}); }
+    onZap: function(s){ post({t:'zap', sel:String(s||'')}); },
+    onIntro: function(a, b){ post({t:'intro', a:Number(a), b:Number(b)}); },
+    onOutro: function(a){ post({t:'outro', a:Number(a)}); }
   };
   try { Object.defineProperty(window, 'LumaBridge', {value: b, writable: false, configurable: false}); } catch(e) { window.LumaBridge = b; }
 })();

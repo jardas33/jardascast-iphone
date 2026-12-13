@@ -21,6 +21,10 @@ public struct MediaItem: Codable, Hashable, Identifiable {
     public var loveNote: String? = nil
     /// Part of a photo slideshow: never kept in Recent or Continue watching.
     public var isSlide: Bool = false
+    /// Where the intro and the end credits are, when the site's player says (0 = unknown). Not saved.
+    public var introStartMs: Int64 = 0
+    public var introEndMs: Int64 = 0
+    public var outroStartMs: Int64 = 0
 
     public init(url: String, title: String, mimeType: String? = nil, headers: [String: String] = [:], pageUrl: String? = nil,
                 poster: String? = nil, isLive: Bool = false, subtitleUrl: String? = nil, durationMs: Int64 = 0,

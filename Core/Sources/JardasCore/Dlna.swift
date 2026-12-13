@@ -78,7 +78,7 @@ public enum Dlna {
     }
 
     /// DIDL-Lite metadata sent with SetAVTransportURI.
-    public static func didl(_ item: MediaItem, url: String, renderer: DlnaRenderer, subtitleStyle: Int = 0, subtitleScale: Float = 1) -> String {
+    public static func didl(_ item: MediaItem, url: String, renderer: DlnaRenderer, subtitleStyle: Int = 0, subtitleScale: Float = 1, introSeconds: Int = 0) -> String {
         let cls = item.isAudio ? "object.item.audioItem.musicTrack" : item.isImage ? "object.item.imageItem.photo" : "object.item.videoItem"
         let mime = item.isHls ? "application/vnd.apple.mpegurl" : item.mimeType
         let flags = mime.hasPrefix("image") ? "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=00900000000000000000000000000000"
@@ -93,8 +93,9 @@ public enum Dlna {
             extra = "<jc:headers xmlns:jc=\"urn:jardascast\">\(json.base64EncodedString())</jc:headers>"
         }
         let love = renderer.isJardascast && item.loveNote != nil ? "<jc:love xmlns:jc=\"urn:jardascast\">\(esc(item.loveNote!))</jc:love>" : ""
+        let intro = renderer.isJardascast && introSeconds > 0 && !item.isImage ? "<jc:intro xmlns:jc=\"urn:jardascast\" sec=\"\(introSeconds)\" start=\"\(item.introStartMs)\" end=\"\(item.introEndMs)\"/>" : ""
         let look = renderer.isJardascast && item.subtitleUrl != nil ? "<jc:subtitles xmlns:jc=\"urn:jardascast\" style=\"\(subtitleStyle)\" scale=\"\(subtitleScale)\"/>" : ""
-        return "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" xmlns:sec=\"http://www.sec.co.kr/\"><item id=\"0\" parentID=\"-1\" restricted=\"1\"><dc:title>\(esc(item.title))</dc:title><upnp:class>\(cls)</upnp:class><res protocolInfo=\"http-get:*:\(mime):\(flags)\">\(esc(url))</res>\(sub)\(extra)\(look)\(love)</item></DIDL-Lite>"
+        return "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" xmlns:sec=\"http://www.sec.co.kr/\"><item id=\"0\" parentID=\"-1\" restricted=\"1\"><dc:title>\(esc(item.title))</dc:title><upnp:class>\(cls)</upnp:class><res protocolInfo=\"http-get:*:\(mime):\(flags)\">\(esc(url))</res>\(sub)\(extra)\(look)\(love)\(intro)</item></DIDL-Lite>"
     }
 
     /// Maps a TV's transport state to ours. [prev] is what we showed before.

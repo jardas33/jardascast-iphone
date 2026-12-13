@@ -24,6 +24,37 @@ public enum Episodes {
     }
 
     /// Cleans what the in-page finder returned ("" or a JSON-ish string) into an address.
+    private static let watchRx = Rx("^\\s*(watch|ver|regarder|assistir)\\s+", ignoreCase: true)
+    private static let tailRx = Rx("\\s+(?:[-|–—:]\\s*)?(?:(?:in\\s+)?(?:english|eng)\\s+)?(?:sub(?:bed|titled|s)?|dub(?:bed|s)?)\\b.*$", ignoreCase: true)
+    private static let tailWordsRx = Rx("(?:\\s+(?:online|free|hd|full\\s+episode|stream(?:ing)?))+\\s*$", ignoreCase: true)
+    private static let siteRx = Rx("\\s+(?:[-|–—•]|on)\\s+[^-|–—•]{2,40}$", ignoreCase: true)
+    private static let epInTitleRx = Rx("[\\s,\\-–:]*\\b(?:episode|ep\\.?|eps)\\s*#?0*(\\d{1,4})\\b", ignoreCase: true)
+
+    /// "Watch Black Clover Season 2 Episode 5 English Subbed on Anichi" → "Ep 5 · Black Clover Season 2".
+    /// [current] (read from the page itself) wins over a number in a stale page title.
+    public static func niceTitle(_ raw: String, current: Int = 0) -> String {
+        var t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty { return current > 0 ? "Episode \(current)" : raw }
+        let inTitle = epInTitleRx.first(t).flatMap { $0.count > 1 ? Int($0[1]) : nil } ?? 0
+        let ep = current > 0 ? current : inTitle
+        t = watchRx.replace(t) { _ in "" }
+        if inTitle > 0 { t = epInTitleRx.replace(t) { _ in "" } }
+        t = tailRx.replace(t) { _ in "" }
+        t = tailWordsRx.replace(t) { _ in "" }
+        let noSite = siteRx.replace(t) { _ in "" }
+        if noSite.count >= 3 { t = noSite }
+        t = t.trimmingCharacters(in: CharacterSet(charactersIn: " -|–:,·"))
+        if t.isEmpty { t = raw.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return ep > 0 ? "Ep \(ep) · \(t)" : t
+    }
+
+    private static let clickRx = Rx("#lumaclick=(\\d{1,4})$")
+    /// "page#lumaclick=6" → (page, 6) for sites whose episode list works by clicking.
+    public static func clickTarget(_ url: String) -> (page: String, n: Int)? {
+        guard let m = clickRx.allMatches(url).first, let n = Int((url as NSString).substring(with: m.range(at: 1))) else { return nil }
+        return ((url as NSString).substring(to: m.range.location), n)
+    }
+
     public static func clean(_ r: Any?) -> String? {
         guard let s = r as? String else { return nil }
         let t = s.trimmingCharacters(in: CharacterSet(charactersIn: "\"")).replacingOccurrences(of: "\\/", with: "/")

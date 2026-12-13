@@ -71,6 +71,9 @@ struct RemoteView: View {
                     }
 
                     FlowButtons {
+                        if cast.introWindow(s) {
+                            Button { cast.skipIntro() } label: { Chip(icon: "forward.end.fill", text: "Skip intro") }
+                        }
                         if cast.player?.supportsSpeed == true {
                             Menu {
                                 ForEach([0.5, 0.75, 1, 1.25, 1.5, 1.75, 2], id: \.self) { r in Button("\(fmtRate(r))x") { cast.player?.setSpeed(Float(r)) } }

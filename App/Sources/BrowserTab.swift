@@ -14,6 +14,9 @@ enum JS {
     static let episodes = load("episodes")
     static let zap = load("zap")
     static let autoplay = load("autoplay")
+    static let current = load("current")
+    static let epclick = load("epclick")
+    static func click(_ n: Int) -> String { epclick.replacingOccurrences(of: "__N__", with: String(n)) }
     static var next: String { episodes + "(1)" }
     static var prev: String { episodes + "(-1)" }
 }
@@ -238,16 +241,35 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKScriptMessag
     private func urlChanged(_ w: WKWebView) {
         guard let u = w.url?.absoluteString, u.hasPrefix("http") else { return }
         if u != url {
-            let samePage = u.before("#") == url.before("#")
+            let old = url
+            let oldPath = old.before("#").before("?"), newPath = u.before("#").before("?")
+            let epChanged = Episodes.guessNextUrl(old) != Episodes.guessNextUrl(u)
             url = u
-            if !samePage { videos = []; subtitles = []; blockedCount = 0; blockedNotice = nil; probes = 0 }
+            if oldPath != newPath || epChanged {
+                // A new page, or a site that switched episodes in place: forget the old episode's videos
+                // (keep what the new one loaded in the last 3 s).
+                let cutoff = Date().addingTimeInterval(-3)
+                videos.removeAll { (foundAt[$0.url] ?? .distantPast) < cutoff }
+                for i in videos.indices { videos[i].pageUrl = u }
+                subtitles = []; blockedCount = 0; blockedNotice = nil; probes = 0
+                if Date().timeIntervalSince(introAt) > 3 { introStartMs = 0; introEndMs = 0; outroStartMs = 0 }
+            }
             if !isPrivate && !background { store.recordVisit(u, title: w.title ?? "") }
         }
     }
 
     // MARK: videos
 
+    /// When each video was found (a page that switches episodes in place drops the old ones).
+    private var foundAt: [String: Date] = [:]
+    private var introAt = Date.distantPast
+    /// Where the intro and end credits are, when the site's player says (reset for each episode).
+    private(set) var introStartMs: Int64 = 0
+    private(set) var introEndMs: Int64 = 0
+    private(set) var outroStartMs: Int64 = 0
+
     private func addVideo(_ src: String, mime: String, headers: [String: String], poster: String?, junk: String?) {
+        if foundAt[src] == nil { foundAt[src] = Date() }
         if let i = videos.firstIndex(where: { $0.url == src }) {
             if junk == "Ad" && videos[i].junk == nil { videos[i].junk = junk }
             return
@@ -317,6 +339,12 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKScriptMessag
             }
         case "play":
             host?.videoStartedInPage(self)
+        case "intro":
+            guard let a = o["a"] as? Double, let b = o["b"] as? Double, b > a else { return }
+            introStartMs = Int64(a * 1000); introEndMs = Int64(b * 1000); introAt = Date()
+        case "outro":
+            guard let a = o["a"] as? Double else { return }
+            outroStartMs = Int64(a * 1000); introAt = Date()
         case "zap":
             zapping = false
             let sel = o["sel"] as? String ?? ""
@@ -328,14 +356,27 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKScriptMessag
     }
 
     /// Asks the page for its next and previous episode links.
-    func findEpisodes(_ cb: @escaping (String?, String?) -> Void) {
+    func findEpisodes(_ cb: @escaping (String?, String?) -> Void) { findEpisodeInfo { n, p, _ in cb(n, p) } }
+
+    /// Next and previous episode, plus the episode number the page shows now (0 = unknown).
+    func findEpisodeInfo(_ cb: @escaping (String?, String?, Int) -> Void) {
         let here = url
-        guard let wv = webView else { cb(Episodes.guessNextUrl(here), Episodes.guessPrevUrl(here)); return }
+        guard let wv = webView else { cb(Episodes.guessNextUrl(here), Episodes.guessPrevUrl(here), 0); return }
         wv.evaluateJavaScript(JS.next) { n, _ in
             wv.evaluateJavaScript(JS.prev) { p, _ in
-                cb(Episodes.clean(n) ?? Episodes.guessNextUrl(here), Episodes.clean(p) ?? Episodes.guessPrevUrl(here))
+                wv.evaluateJavaScript(JS.current) { c, _ in
+                    let cur = (c as? Int) ?? (c as? NSNumber)?.intValue ?? Int("\(c ?? "")") ?? 0
+                    cb(Episodes.clean(n) ?? Episodes.guessNextUrl(here), Episodes.clean(p) ?? Episodes.guessPrevUrl(here), cur)
+                }
             }
         }
+    }
+
+    /// The intro/credits times the site gave, copied onto [item].
+    func withTimes(_ item: MediaItem) -> MediaItem {
+        var it = item
+        it.introStartMs = introStartMs; it.introEndMs = introEndMs; it.outroStartMs = outroStartMs
+        return it
     }
 
     func startZap() { webView?.evaluateJavaScript(JS.zap); zapping = true }

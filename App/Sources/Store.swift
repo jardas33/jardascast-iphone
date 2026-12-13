@@ -37,6 +37,13 @@ final class Store: ObservableObject {
         var loveUnlocked = false
         /// While love mode is on: love notes on the remote and TV during playback.
         var loveNotes = true
+        /// Skip intro: OK twice on the TV remote (pause, play) in the first minutes jumps past the opening.
+        var skipIntro = false
+        /// Jump past the intro by itself when the site's player says where it is.
+        var autoSkipIntro = false
+        /// Start the next episode when the end credits begin (site must say where they are).
+        var skipCredits = false
+        var introSeconds = 85
     }
 
     struct Saved: Codable {

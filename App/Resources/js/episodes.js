@@ -1,4 +1,45 @@
 (function(DIR){
+
+  // Sites that switch episodes without loading a new page: the highlighted entry in the episode list.
+  function epText(t){ return /^(?:ep(?:isode)?\.?\s*)?(\d{1,4})(?!\d)(?:\s*[-:·|]?\s*(?:episode|ep)\.?\s*\d{1,4})?/i.exec(t); }
+  function inEpList(el){
+    var par = el.parentElement;
+    for (var up = 0; up < 3 && par; up++) {
+      var sib = 0;
+      for (var c = par.firstElementChild; c && sib < 3; c = c.nextElementSibling)
+        if (c !== el && !c.contains(el) && epText((c.textContent || '').trim())) sib++;
+      if (sib >= 3) return true;
+      par = par.parentElement;
+    }
+    return false;
+  }
+  function activeEp(){
+    var els = document.querySelectorAll('[class*="active"],[class*="current"],[class*="selected"],[class*="playing"],[aria-current="true"],[aria-current="page"],[aria-selected="true"]');
+    for (var i = 0; i < els.length && i < 600; i++) {
+      var t = (els[i].textContent || '').trim().replace(/\s+/g, ' ');
+      if (!t || t.length > 40) continue;
+      var m = epText(t);
+      if (m && inEpList(els[i])) return parseInt(m[1], 10);
+    }
+    return 0;
+  }
+  // The clickable entry for episode N in such a list (buttons and items without a link).
+  function epElement(n){
+    var els = document.querySelectorAll('[data-number],[data-ep],[data-episode],[data-num],a,button,li,[role=button],div,span');
+    var best = null;
+    for (var i = 0; i < els.length && i < 5000; i++) {
+      var el = els[i];
+      var dn = el.getAttribute('data-number') || el.getAttribute('data-ep') || el.getAttribute('data-episode') || el.getAttribute('data-num');
+      var t = (el.textContent || '').trim().replace(/\s+/g, ' ');
+      var m = t.length <= 40 ? epText(t) : null;
+      if ((dn && parseInt(dn, 10) === n) || (m && parseInt(m[1], 10) === n && el.childElementCount <= 4)) {
+        if (!inEpList(el) && !dn) continue;
+        best = el; // keep going: the outermost list item comes first, a later inner match is the same entry
+        if (/^(A|BUTTON|LI)$/.test(el.tagName) || el.getAttribute('role') === 'button' || dn) return el;
+      }
+    }
+    return best;
+  }
   var here = location.href.split('#')[0];
   function abs(h){ try { return new URL(h, here).href.split('#')[0]; } catch(e) { return null; } }
   function norm(u){ return u.replace(/\/index\.(html?|php)$/i, '').replace(/\/$/, ''); }
@@ -32,7 +73,7 @@
   var bodyText = '';
   try { bodyText = (document.body.innerText || '').slice(0, 20000); } catch(e) {}
   var watching = /(?:watching|now playing)[^\n]{0,20}?episode\s*(\d{1,4})/i.exec(bodyText);
-  var cur = epNum(here) || epNum(document.title) || (watching ? parseInt(watching[1], 10) : 0);
+  var cur = activeEp() || epNum(here) || epNum(document.title) || (watching ? parseInt(watching[1], 10) : 0);
   var best = '', score = 0;
   var as = document.querySelectorAll('a[href]');
   // Episode grids: the closest number past the current one (works even when one is missing).
@@ -65,5 +106,8 @@
     if (s > 0) { var k = 0; while (k < h.length && h[k] === here[k]) k++; s += k / 1000; } // same series wins ties
     if (s > score) { score = s; best = h; }
   }
-  return score >= 5 ? best : '';
+  if (score >= 5) return best;
+  // No link to follow: the episode list may switch episodes by clicking (no new page).
+  if (cur > 0 && cur + DIR > 0 && epElement(cur + DIR)) return here + '#lumaclick=' + (cur + DIR);
+  return '';
 })

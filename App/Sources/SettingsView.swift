@@ -48,6 +48,31 @@ struct SettingsView: View {
                     Text("No limit").tag(0); Text("1080p").tag(1080); Text("720p").tag(720); Text("480p").tag(480)
                 }
                 Toggle("Play next episode automatically", isOn: $store.settings.autoNextEpisode)
+                if store.settings.autoNextEpisode {
+                    Toggle(isOn: $store.settings.skipCredits) {
+                        VStack(alignment: .leading) {
+                            Text("Skip end credits")
+                            Text("Start the next episode as soon as the credits begin, on sites whose player says where they are.").font(.caption).foregroundColor(Theme.muted)
+                        }
+                    }
+                }
+                Toggle(isOn: $store.settings.skipIntro) {
+                    VStack(alignment: .leading) {
+                        Text("Skip intro with the TV remote")
+                        Text("In the first minutes of an episode, press OK twice (pause, then play again) to jump ahead. The remote here also gets a Skip intro button.").font(.caption).foregroundColor(Theme.muted)
+                    }
+                }
+                Toggle(isOn: $store.settings.autoSkipIntro) {
+                    VStack(alignment: .leading) {
+                        Text("Skip intros by themselves")
+                        Text("When the site's player says exactly where the intro is (many anime sites do), jump past it automatically.").font(.caption).foregroundColor(Theme.muted)
+                    }
+                }
+                if store.settings.skipIntro {
+                    Picker("Intro length (when the site doesn't say)", selection: $store.settings.introSeconds) {
+                        ForEach([60, 85, 90, 120], id: \.self) { Text("\($0) s").tag($0) }
+                    }
+                }
                 NavigationLink("Fire TV / Android TV app") { FireTvHelp() }
             }
             Section("Browser") {

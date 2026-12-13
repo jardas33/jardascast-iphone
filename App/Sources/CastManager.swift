@@ -197,6 +197,7 @@ final class CastManager: ObservableObject {
         currentItem = original
         endHandledFor = nil
         playedCurrent = false
+        lastPlayDur = 0
         triedRelayFallback = forceRelay
         var item = original
         // TVs need subtitles as WebVTT with CORS, so they always come through the phone.
@@ -208,7 +209,10 @@ final class CastManager: ObservableObject {
         }
         if !original.isSlide { LoveShow.shared.stop() }
         if let c = p as? CastV2Player { c.subtitleScale = store.settings.subtitleScale; c.subtitleStyle = store.settings.subtitleStyle }
-        if let d = p as? DlnaPlayer { d.subtitleScale = store.settings.subtitleScale; d.subtitleStyle = store.settings.subtitleStyle; d.continuous = nil }
+        if let d = p as? DlnaPlayer {
+            d.subtitleScale = store.settings.subtitleScale; d.subtitleStyle = store.settings.subtitleStyle; d.continuous = nil
+            d.introSeconds = store.settings.skipIntro || item.introEndMs > 0 ? store.settings.introSeconds : 0
+        }
         // Smart TVs (LG…) over DLNA: send HLS streams as one continuous video made on the phone.
         if let d = p as? DlnaPlayer, !d.renderer.isJardascast, !forceRelay, item.isHls, item.url.hasPrefix("http") {
             let maxQ = store.settings.maxQuality
@@ -270,7 +274,79 @@ final class CastManager: ObservableObject {
         return relay ? (server.relayUrl(u, headers: item.headers) ?? u) : u
     }
 
-    private func onState(_ s: PlaybackState) {
+    // MARK: skip intro / credits
+
+    static let introWindowMs: Int64 = 6 * 60_000
+    static let doubleOkSec: TimeInterval = 3
+    private var pausedAt = Date.distantPast
+    private var lastStatus: PlayStatus?
+    private var autoSkippedFor: String?
+    private var lastPlayPos: Int64 = 0
+    private var lastPlayDur: Int64 = 0
+
+    /// Jumps past the opening song: the site's exact intro end when known, otherwise the length from Settings.
+    func skipIntro() {
+        guard let p = player else { return }
+        let pos = p.state.positionMs
+        let end = currentItem?.introEndMs ?? 0
+        p.seek(to: end > pos ? end : pos + Int64(store.settings.introSeconds) * 1000)
+        if p.state.status == .paused { p.play() }
+        notice = "Skipped the intro"
+    }
+
+    /// True while "Skip intro" makes sense.
+    func introWindow(_ s: PlaybackState) -> Bool {
+        if s.item?.isLive == true || s.item?.isImage == true || s.durationMs <= 5 * 60_000 { return false }
+        if let it = currentItem, it.introEndMs > 0 {
+            // Known intro (from the site): offer it around the intro, even without the setting.
+            return s.positionMs >= max(1, it.introStartMs - 15_000) && s.positionMs <= it.introEndMs - 3_000
+        }
+        return store.settings.skipIntro && s.positionMs >= 1 && s.positionMs <= Self.introWindowMs
+    }
+
+    /// Any TV remote: OK pauses, OK again resumes. Doing that quickly in the first minutes = skip the intro.
+    /// (Our own TV app does this by itself.)
+    private func watchDoubleOk(_ s: PlaybackState) {
+        let prev = lastStatus
+        lastStatus = s.status
+        if !store.settings.skipIntro { return }
+        if let d = player as? DlnaPlayer, d.renderer.isJardascast { return }
+        if s.status == .paused && prev == .playing { pausedAt = Date() }
+        if s.status == .playing && prev == .paused && Date().timeIntervalSince(pausedAt) < Self.doubleOkSec && introWindow(s) {
+            pausedAt = .distantPast
+            skipIntro()
+        }
+    }
+
+    private func onState(_ raw: PlaybackState) {
+        var s = raw
+        // Some TVs go idle (or report an error) in the last seconds instead of "finished": count that as the end.
+        if s.status == .playing && s.durationMs > 0 { lastPlayPos = s.positionMs; lastPlayDur = s.durationMs }
+        if (s.status == .idle || s.status == .error) && playedCurrent && currentItem?.isLive == false && currentItem?.isSlide == false &&
+            lastPlayDur > 60_000 && (0...10_000).contains(lastPlayDur - lastPlayPos) {
+            lastPlayDur = 0
+            s.status = .ended
+            s.positionMs = s.durationMs > 0 ? s.durationMs : lastPlayPos
+        }
+        watchDoubleOk(s)
+        if let it = currentItem, !it.isSlide {
+            // End credits (the site said where they start): go straight to the next episode.
+            if store.settings.skipCredits && store.settings.autoNextEpisode && it.outroStartMs > 0 && playlistIndex == nil &&
+                s.status == .playing && s.positionMs >= it.outroStartMs && Double(it.outroStartMs) > Double(s.durationMs) * 0.6 &&
+                nextPage != nil && endHandledFor != it.url {
+                state = s
+                endHandledFor = it.url
+                store.clearPosition(it)
+                if upNext != nil { playUpNext() } else { playWhenFound = true; notice = "Skipping the credits…"; findNext() }
+                return
+            }
+            // Skip by itself when the site told us exactly where the intro is (if turned on).
+            if store.settings.autoSkipIntro && it.introEndMs > 0 && s.status == .playing && autoSkippedFor != it.url &&
+                s.positionMs >= it.introStartMs && s.positionMs <= it.introEndMs - 3_000 {
+                autoSkippedFor = it.url
+                skipIntro()
+            }
+        }
         state = s
         NowPlaying.shared.update(s, device: player?.deviceName ?? "")
         let item = currentItem

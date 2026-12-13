@@ -139,12 +139,24 @@ final class AppModel: ObservableObject, TabHost {
 
     private func startCast(_ item: MediaItem, source: BrowserTab?) {
         cast.setEpisodes(nil, nil)
-        cast.cast(item)
         if store.settings.loveMode, Love.available, let n = Love.castNotes.randomElement() { showToast(n) }
-        // Remember the page's next / previous episode for autoplay.
-        if let t = source, !t.isHome, item.pageUrl == t.url {
-            t.findEpisodes { [weak self] n, p in self?.cast.setEpisodes(n, p) }
+        // Ask the page which episode it shows now (sites that switch episodes in place keep an old
+        // title), where the next / previous ones are, and where the intro is.
+        if let t = source, !t.isHome, item.pageUrl == t.url || t.videos.contains(where: { $0.url == item.url }) {
+            t.findEpisodeInfo { [weak self] n, p, cur in
+                guard let self = self else { return }
+                self.cast.setEpisodes(n, p)
+                var titled = t.withTimes(item)
+                titled.title = Episodes.niceTitle(t.title.isEmpty ? item.title : t.title, current: cur)
+                titled.pageUrl = t.url
+                self.cast.cast(titled)
+            }
+            return
         }
+        if let page = item.pageUrl { cast.setEpisodes(Episodes.guessNextUrl(page), Episodes.guessPrevUrl(page)) }
+        var titled = item
+        titled.title = Episodes.niceTitle(item.title)
+        cast.cast(titled)
     }
 
     func playOnPhone(_ item: MediaItem) {
